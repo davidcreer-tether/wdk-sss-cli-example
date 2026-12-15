@@ -10,27 +10,23 @@ type BtcWalletManagerCompat = Omit<Parameters<WDK['registerWallet']>[1], never> 
   ) => InstanceType<Parameters<WDK['registerWallet']>[1]>)
 
 async function main() {
-  // 1. Generate a BIP-39 seed phrase and split it into 3 shares (2-of-3 threshold)
-  const encoder = new TextEncoder()
-  const decoder = new TextDecoder()
+  // 1. Generate a 64-byte binary seed (Uint8Array) and split into 3 shares (2-of-3 threshold)
+  const seedBytes = crypto.getRandomValues(new Uint8Array(64))
+  const shares = await split(seedBytes, 3, 2)
 
-  const secretBytes = encoder.encode(WDK.getRandomSeedPhrase())
-  const shares = await split(secretBytes, 3, 2)
+  // Overwrite the initial seed buffer in-place immediately after splitting
+  seedBytes.fill(0)
+  console.log('1. Split 64-byte binary seed into 3 Shamir shares (threshold: 2)')
+  console.log('   Initial buffer zeroed:', seedBytes.every((b) => b === 0))
 
-  // Wipe the initial seed buffer immediately after splitting
-  secretBytes.fill(0)
-  console.log('1. Split seed into 3 Shamir shares (threshold: 2)')
-  console.log('   Initial buffer zeroed:', secretBytes.every((b) => b === 0))
-
-  // 2. Just-in-Time (JIT) reconstruction from 2 shares
+  // 2. Just-in-Time (JIT) reconstruction directly into a mutable Uint8Array (no JS string created)
   const reconstructedBytes = await combine([shares[0], shares[2]])
-  let jitSeed: string | null = decoder.decode(reconstructedBytes)
 
-  console.log('\n2. Reconstructed seed JIT (before zeroing):')
+  console.log('\n2. Reconstructed binary seed JIT (before zeroing):')
   console.log('   Buffer hex preview:', Buffer.from(reconstructedBytes).toString('hex').slice(0, 32) + '...')
 
-  // Wipe the reconstructed byte buffer as soon as WDK ingests it
-  const wdk = new WDK(jitSeed)
+  // 3. Pass the Uint8Array directly to WDK, then immediately overwrite it in-place
+  const wdk = new WDK(reconstructedBytes)
     .registerWallet('ethereum', WalletManagerEvm, {
       provider: 'https://eth.llamarpc.com',
     })
@@ -43,7 +39,6 @@ async function main() {
     )
 
   reconstructedBytes.fill(0)
-  jitSeed = null
 
   // Keep direct references to the derived accounts to test them after dispose()
   const ethAccount = await wdk.getAccount('ethereum', 0)
@@ -71,9 +66,9 @@ async function main() {
 
   // 6. Proof of zeroing & post-dispose lockout
   console.log('\n6. Verification after zeroing & dispose():')
+  console.log('   Initial buffer all zeros:', seedBytes.every((b) => b === 0))
   console.log('   Reconstructed buffer all zeros:', reconstructedBytes.every((b) => b === 0))
   console.log('   Reconstructed buffer hex:', Buffer.from(reconstructedBytes).toString('hex').slice(0, 32) + '...')
-  console.log('   jitSeed reference:', jitSeed)
 
   for (const [label, fn] of [
     ['Existing ethAccount.sign()', () => ethAccount.sign('Post-dispose test')],
