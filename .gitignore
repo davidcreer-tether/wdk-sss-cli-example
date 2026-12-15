@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Environment & local secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Build & TypeScript cache
+dist/
+build/
+*.tsbuildinfo
+
+# Logs & V8 debug snapshots
+*.log
+npm-debug.log*
+*.heapsnapshot
+*.cpuprofile
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
