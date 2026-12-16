@@ -38,8 +38,6 @@ async function main() {
       }
     )
 
-  reconstructedBytes.fill(0)
-
   // Keep direct references to the derived accounts to test them after dispose()
   const ethAccount = await wdk.getAccount('ethereum', 0)
   const btcAccount = await wdk.getAccount('bitcoin', 0)
@@ -58,8 +56,9 @@ async function main() {
     console.log('   ETH signature:', ethSig.slice(0, 42) + '...')
     console.log('   BTC signature:', btcSig.slice(0, 42) + '...')
   } finally {
-    // 5. Wipe WDK internal keys and trigger GC if Node was started with --expose-gc
+    // 5. Wipe WDK internal keys, zero out recontructed seed and trigger GC if Node was started with --expose-gc
     wdk.dispose()
+    reconstructedBytes.fill(0)
     global.gc?.()
     console.log('\n5. Called wdk.dispose() — internal wallet keys wiped')
   }
